@@ -1,0 +1,22 @@
+
+Call:
+lm(formula = ndvi ~ precipitacion_mm + altitud_m + pendiente_grados, 
+    data = datos_modelo)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-0.93177 -0.05550 -0.01193  0.04957  0.46407 
+
+Coefficients:
+                   Estimate Std. Error t value Pr(>|t|)    
+(Intercept)       6.480e-01  1.830e-02  35.408   <2e-16 ***
+precipitacion_mm  7.904e-05  4.775e-06  16.553   <2e-16 ***
+altitud_m        -1.227e-04  3.163e-06 -38.777   <2e-16 ***
+pendiente_grados  3.991e-04  3.202e-04   1.246    0.213    
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Residual standard error: 0.1033 on 1381 degrees of freedom
+Multiple R-squared:  0.8464,	Adjusted R-squared:  0.8461 
+F-statistic:  2537 on 3 and 1381 DF,  p-value: < 2.2e-16
+

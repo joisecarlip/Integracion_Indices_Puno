@@ -1,0 +1,29 @@
+
+Call:lagsarlm(formula = ndvi ~ precipitacion_mm + altitud_m + pendiente_grados, 
+    data = datos_modelo, listw = pesos_sim, method = "Matrix",     zero.policy = TRUE)
+
+Residuals:
+       Min         1Q     Median         3Q        Max 
+-0.9396131 -0.0462538 -0.0057382  0.0418828  0.4327682 
+
+Type: lag 
+Coefficients: (asymptotic standard errors) 
+                    Estimate  Std. Error  z value  Pr(>|z|)
+(Intercept)       3.4915e-01  2.8452e-02  12.2716 < 2.2e-16
+precipitacion_mm  4.2596e-05  5.2910e-06   8.0506 8.882e-16
+altitud_m        -6.5916e-05  5.1954e-06 -12.6873 < 2.2e-16
+pendiente_grados -3.1932e-04  2.9630e-04  -1.0777    0.2812
+
+Rho: 0.47811, LR test value: 169.04, p-value: < 2.22e-16
+Asymptotic standard error: 0.035849
+    z-value: 13.337, p-value: < 2.22e-16
+Wald statistic: 177.88, p-value: < 2.22e-16
+
+Log likelihood: 1265.394 for lag model
+ML residual variance (sigma squared): 0.0091358, (sigma: 0.095581)
+Number of observations: 1385 
+Number of parameters estimated: 6 
+AIC: -2518.8, (AIC for lm: -2351.7)
+LM test for residual autocorrelation
+test value: 5.2193, p-value: 0.022338
+

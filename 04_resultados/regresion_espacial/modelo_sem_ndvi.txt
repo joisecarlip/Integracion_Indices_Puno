@@ -1,0 +1,27 @@
+
+Call:errorsarlm(formula = ndvi ~ precipitacion_mm + altitud_m + pendiente_grados, 
+    data = datos_modelo, listw = pesos_sim, method = "Matrix",     zero.policy = TRUE)
+
+Residuals:
+       Min         1Q     Median         3Q        Max 
+-1.0014262 -0.0452438 -0.0057452  0.0412945  0.4254841 
+
+Type: error 
+Coefficients: (asymptotic standard errors) 
+                    Estimate  Std. Error  z value  Pr(>|z|)
+(Intercept)       6.4908e-01  3.1605e-02  20.5375 < 2.2e-16
+precipitacion_mm  8.3613e-05  7.5812e-06  11.0290 < 2.2e-16
+altitud_m        -1.2087e-04  5.3862e-06 -22.4411 < 2.2e-16
+pendiente_grados -8.7290e-04  3.1877e-04  -2.7384  0.006175
+
+Lambda: 0.55839, LR test value: 196.47, p-value: < 2.22e-16
+Asymptotic standard error: 0.035498
+    z-value: 15.73, p-value: < 2.22e-16
+Wald statistic: 247.44, p-value: < 2.22e-16
+
+Log likelihood: 1279.107 for error model
+ML residual variance (sigma squared): 0.0088379, (sigma: 0.09401)
+Number of observations: 1385 
+Number of parameters estimated: 6 
+AIC: -2546.2, (AIC for lm: -2351.7)
+

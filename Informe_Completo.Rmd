@@ -1,0 +1,806 @@
+---
+title: "Integración de Índices de Vegetación y Estadística Espacial en la Región Puno"
+author: "Apaza Laymir, Mamani Diana, Mamani Clever y Ccopa Ana"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: hide
+    theme: flatly
+    highlight: tango
+---
+
+```{r configuracion, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  error = FALSE,
+  fig.align = "center",
+  fig.width = 9,
+  fig.height = 7,
+  dpi = 150
+)
+
+library(here)
+library(knitr)
+library(readr)
+library(dplyr)
+library(sf)
+library(ggplot2)
+
+options(
+  scipen = 999
+)
+```
+
+# Introducción
+
+El presente análisis integra índices de vegetación satelitales, variables climáticas y variables topográficas para evaluar la estructura espacial de la vegetación en las provincias de la región Puno durante el año 2025.
+
+Los índices analizados fueron el Índice de Vegetación de Diferencia Normalizada (NDVI), el Índice de Vegetación Ajustado al Suelo (SAVI), el Índice de Vegetación Mejorado (EVI) y el Índice de Diferencia Normalizada de Humedad (NDMI).
+
+También se consideraron variables locales relacionadas con la precipitación, temperatura, altitud y pendiente.
+
+# Datos procesados
+
+```{r datos-procesados}
+ruta_datos <- here(
+  "04_resultados",
+  "datos_limpios",
+  "Base_Puno_2025_limpia.csv"
+)
+
+ruta_provincias <- here(
+  "04_resultados",
+  "datos_limpios",
+  "provincias_utm.rds"
+)
+
+if (
+  file.exists(ruta_datos) &&
+  file.exists(ruta_provincias)
+) {
+
+  datos_limpios <- read_csv(
+    ruta_datos,
+    show_col_types = FALSE
+  )
+
+  provincias_utm <- readRDS(
+    ruta_provincias
+  )
+
+  tabla_datos <- data.frame(
+    indicador = c(
+      "Observaciones terrestres",
+      "Provincias analizadas",
+      "Sistema de coordenadas"
+    ),
+    resultado = c(
+      nrow(datos_limpios),
+      nrow(provincias_utm),
+      "EPSG:32719"
+    )
+  )
+
+  kable(
+    tabla_datos,
+    caption = "Características de la base de datos procesada"
+  )
+
+} else {
+
+  cat(
+    "No se encontraron los archivos principales de datos procesados."
+  )
+}
+```
+
+La base final estuvo conformada por 1385 observaciones terrestres distribuidas en las 13 provincias de la región Puno. Los puntos ubicados sobre superficies lacustres fueron excluidos del análisis de vegetación terrestre.
+
+# Estadística descriptiva
+
+## Promedios provinciales
+
+```{r resumen-provincial}
+ruta_resumen <- here(
+  "04_resultados",
+  "tablas",
+  "resumen_provincial.csv"
+)
+
+if (file.exists(ruta_resumen)) {
+
+  resumen_provincial <- read_csv(
+    ruta_resumen,
+    show_col_types = FALSE
+  )
+
+  resumen_provincial |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 4)
+      )
+    ) |>
+    kable(
+      caption = "Promedios de índices y variables locales por provincia"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de resumen provincial."
+  )
+}
+```
+
+Los resultados provinciales mostraron que Sandia presentó los valores promedio más elevados de NDVI, SAVI, EVI y NDMI, seguida por Carabaya. En contraste, El Collao registró los valores promedio más bajos de NDVI, SAVI y EVI.
+
+## Comparación de índices por provincia
+
+```{r grafico-indices, out.width="90%"}
+ruta_grafico_indices <- here(
+  "04_resultados",
+  "graficos",
+  "indices_por_provincia.png"
+)
+
+if (file.exists(ruta_grafico_indices)) {
+
+  include_graphics(
+    ruta_grafico_indices
+  )
+
+} else {
+
+  cat(
+    "No se encontró el gráfico comparativo de índices por provincia."
+  )
+}
+```
+
+El gráfico confirma que Sandia y Carabaya presentan condiciones vegetativas superiores al resto de provincias. Los valores más bajos se concentran principalmente en las provincias del altiplano central y sur.
+
+## Distribución de los índices
+
+```{r grafico-boxplots, out.width="90%"}
+ruta_boxplots <- here(
+  "04_resultados",
+  "graficos",
+  "boxplots_indices_provincia.png"
+)
+
+if (file.exists(ruta_boxplots)) {
+
+  include_graphics(
+    ruta_boxplots
+  )
+
+} else {
+
+  cat(
+    "No se encontró el gráfico de distribución de los índices."
+  )
+}
+```
+
+Los diagramas de caja muestran diferencias importantes en la mediana, dispersión y presencia de valores extremos entre provincias. Sandia presentó una distribución claramente superior en los índices de vegetación.
+
+## Matriz de correlación
+
+```{r matriz-correlacion, out.width="85%"}
+ruta_correlacion <- here(
+  "04_resultados",
+  "graficos",
+  "matriz_correlacion.png"
+)
+
+if (file.exists(ruta_correlacion)) {
+
+  include_graphics(
+    ruta_correlacion
+  )
+
+} else {
+
+  cat(
+    "No se encontró la matriz gráfica de correlación."
+  )
+}
+```
+
+Los índices NDVI, SAVI y EVI presentaron correlaciones positivas muy altas entre sí. La precipitación y la temperatura mostraron relaciones positivas con los índices de vegetación, mientras que la altitud presentó relaciones negativas.
+
+La correlación entre NDVI y precipitación fue aproximadamente 0.698, mientras que la relación entre NDVI y altitud fue aproximadamente -0.689.
+
+# Autocorrelación espacial
+
+## Índice de Moran global
+
+```{r moran-global}
+ruta_moran <- here(
+  "04_resultados",
+  "autocorrelacion",
+  "moran_global_indices.csv"
+)
+
+if (file.exists(ruta_moran)) {
+
+  tabla_moran <- read_csv(
+    ruta_moran,
+    show_col_types = FALSE
+  )
+
+  tabla_moran |>
+    mutate(
+      moran_i = round(
+        moran_i,
+        4
+      ),
+      esperado = round(
+        esperado,
+        6
+      ),
+      p_valor = ifelse(
+        p_valor < 0.001,
+        "< 0.001",
+        round(
+          p_valor,
+          4
+        )
+      )
+    ) |>
+    kable(
+      caption = "Índice de Moran global para los índices de vegetación"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla del índice de Moran global."
+  )
+}
+```
+
+Los cuatro índices presentaron autocorrelación espacial positiva y estadísticamente significativa.
+
+El NDVI presentó el valor de Moran más alto, con aproximadamente 0.874. El EVI obtuvo 0.848, SAVI 0.837 y NDMI 0.792.
+
+Estos resultados demuestran que los valores similares de vegetación tienden a localizarse próximos entre sí y no se distribuyen aleatoriamente en el territorio.
+
+## Clusters LISA del NDVI
+
+```{r mapa-lisa, out.width="85%"}
+ruta_lisa <- here(
+  "04_resultados",
+  "autocorrelacion",
+  "mapa_lisa_ndvi.png"
+)
+
+if (file.exists(ruta_lisa)) {
+
+  include_graphics(
+    ruta_lisa
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa LISA del NDVI."
+  )
+}
+```
+
+El análisis LISA identificó 346 puntos clasificados como Alto-Alto y 228 puntos clasificados como Bajo-Bajo.
+
+Los clusters Alto-Alto representan zonas donde valores elevados de NDVI se encuentran rodeados por valores igualmente elevados. Los clusters Bajo-Bajo representan áreas con baja vegetación rodeadas por sectores de características similares.
+
+También se identificaron 5 puntos Alto-Bajo, 7 puntos Bajo-Alto y 799 puntos no significativos.
+
+# Semivariograma y Kriging del NDVI
+
+## Semivariograma ajustado
+
+```{r semivariograma-ndvi, out.width="85%"}
+ruta_semivariograma <- here(
+  "04_resultados",
+  "kriging",
+  "semivariograma_ajustado.png"
+)
+
+if (file.exists(ruta_semivariograma)) {
+
+  include_graphics(
+    ruta_semivariograma
+  )
+
+} else {
+
+  cat(
+    "No se encontró el semivariograma ajustado del NDVI."
+  )
+}
+```
+
+El modelo gaussiano fue seleccionado para representar la continuidad espacial del NDVI.
+
+El modelo presentó un efecto pepita aproximado de 0.0139, una meseta parcial de 0.1068 y un rango espacial cercano a 193 kilómetros.
+
+Este rango indica que los valores del NDVI presentan dependencia espacial a distancias regionales amplias.
+
+## Validación del Kriging
+
+```{r validacion-ndvi}
+ruta_validacion <- here(
+  "04_resultados",
+  "kriging",
+  "validacion_kriging_ndvi.csv"
+)
+
+if (file.exists(ruta_validacion)) {
+
+  validacion_ndvi <- read_csv(
+    ruta_validacion,
+    show_col_types = FALSE
+  )
+
+  validacion_ndvi |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 4)
+      )
+    ) |>
+    kable(
+      caption = "Validación cruzada del Kriging del NDVI"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de validación del Kriging del NDVI."
+  )
+}
+```
+
+El Kriging del NDVI presentó un error medio cercano a cero, un error absoluto medio de 0.0758, un RMSE de 0.112 y una correlación de 0.904 entre los valores observados y estimados.
+
+Estos resultados indican que el modelo presenta un buen nivel de precisión predictiva.
+
+## Interpolación espacial del NDVI
+
+```{r kriging-ndvi, out.width="85%"}
+ruta_kriging_ndvi <- here(
+  "04_resultados",
+  "kriging",
+  "mapa_kriging_ndvi.png"
+)
+
+if (file.exists(ruta_kriging_ndvi)) {
+
+  include_graphics(
+    ruta_kriging_ndvi
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa Kriging del NDVI."
+  )
+}
+```
+
+La superficie interpolada muestra valores elevados de NDVI principalmente en Sandia y Carabaya. Los valores menores se concentran en las provincias del altiplano central y sur.
+
+## Incertidumbre del Kriging
+
+```{r varianza-ndvi, out.width="85%"}
+ruta_varianza <- here(
+  "04_resultados",
+  "kriging",
+  "mapa_varianza_kriging.png"
+)
+
+if (file.exists(ruta_varianza)) {
+
+  include_graphics(
+    ruta_varianza
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa de varianza del Kriging."
+  )
+}
+```
+
+La varianza de predicción fue relativamente baja y uniforme. Esto indica que la incertidumbre de la interpolación se mantuvo controlada dentro de la mayor parte de la región.
+
+# Kriging de SAVI, EVI y NDMI
+
+## Métricas de validación
+
+```{r metricas-indices}
+ruta_metricas <- here(
+  "04_resultados",
+  "kriging_indices",
+  "metricas_kriging_indices.csv"
+)
+
+if (file.exists(ruta_metricas)) {
+
+  metricas_indices <- read_csv(
+    ruta_metricas,
+    show_col_types = FALSE
+  )
+
+  metricas_indices |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 5)
+      )
+    ) |>
+    kable(
+      caption = "Métricas de validación del Kriging de SAVI, EVI y NDMI"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de métricas de los índices restantes."
+  )
+}
+```
+
+El SAVI presentó el menor error de predicción, con un RMSE aproximado de 0.0753.
+
+El EVI presentó un RMSE de 0.0875 y una correlación de 0.878. El NDMI presentó un RMSE de 0.102 y una correlación de 0.863.
+
+## Interpolación espacial del SAVI
+
+```{r mapa-savi, out.width="85%"}
+ruta_savi <- here(
+  "04_resultados",
+  "kriging_indices",
+  "mapa_kriging_savi.png"
+)
+
+if (file.exists(ruta_savi)) {
+
+  include_graphics(
+    ruta_savi
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa interpolado del SAVI."
+  )
+}
+```
+
+El SAVI presentó valores elevados en Sandia y Carabaya. Este índice permitió reducir parcialmente el efecto del suelo expuesto en las zonas con cobertura vegetal dispersa.
+
+## Interpolación espacial del EVI
+
+```{r mapa-evi, out.width="85%"}
+ruta_evi <- here(
+  "04_resultados",
+  "kriging_indices",
+  "mapa_kriging_evi.png"
+)
+
+if (file.exists(ruta_evi)) {
+
+  include_graphics(
+    ruta_evi
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa interpolado del EVI."
+  )
+}
+```
+
+El EVI presentó un patrón similar al NDVI y SAVI. Los valores más elevados se concentraron en las áreas con vegetación más densa del norte de la región.
+
+## Interpolación espacial del NDMI
+
+```{r mapa-ndmi, out.width="85%"}
+ruta_ndmi <- here(
+  "04_resultados",
+  "kriging_indices",
+  "mapa_kriging_ndmi.png"
+)
+
+if (file.exists(ruta_ndmi)) {
+
+  include_graphics(
+    ruta_ndmi
+  )
+
+} else {
+
+  cat(
+    "No se encontró el mapa interpolado del NDMI."
+  )
+}
+```
+
+El NDMI presentó valores positivos principalmente en el norte de Puno. En gran parte del altiplano central y sur se observaron valores negativos, relacionados con menor contenido de humedad en la vegetación.
+
+# Análisis del GeoTIFF
+
+## Estadísticas generales
+
+```{r estadisticas-geotiff}
+ruta_estadisticas_tif <- here(
+  "04_resultados",
+  "raster",
+  "estadisticas_generales_geotiff.csv"
+)
+
+if (file.exists(ruta_estadisticas_tif)) {
+
+  estadisticas_geotiff <- read_csv(
+    ruta_estadisticas_tif,
+    show_col_types = FALSE
+  )
+
+  estadisticas_geotiff |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 4)
+      )
+    ) |>
+    kable(
+      caption = "Estadísticas generales del GeoTIFF"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de estadísticas generales del GeoTIFF."
+  )
+}
+```
+
+El GeoTIFF original presentó una resolución espacial de 100 metros y estuvo compuesto por ocho bandas: NDVI, SAVI, EVI, NDMI, precipitación, temperatura, altitud y pendiente.
+
+## Estadísticas raster por provincia
+
+```{r geotiff-provincia}
+ruta_tif_provincia <- here(
+  "04_resultados",
+  "raster",
+  "estadisticas_geotiff_por_provincia.csv"
+)
+
+if (file.exists(ruta_tif_provincia)) {
+
+  geotiff_provincia <- read_csv(
+    ruta_tif_provincia,
+    show_col_types = FALSE
+  )
+
+  geotiff_provincia |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 4)
+      )
+    ) |>
+    kable(
+      caption = "Promedios del GeoTIFF por provincia"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de estadísticas del GeoTIFF por provincia."
+  )
+}
+```
+
+Los resultados raster confirmaron que Sandia y Carabaya presentaron los mayores valores de vegetación, precipitación y temperatura media. Estas provincias también presentaron menores altitudes promedio que las provincias del altiplano.
+
+## Concordancia entre GeoTIFF y CSV
+
+```{r correlacion-raster-csv}
+ruta_cor_raster <- here(
+  "04_resultados",
+  "raster",
+  "correlacion_raster_csv.csv"
+)
+
+if (file.exists(ruta_cor_raster)) {
+
+  correlacion_raster_csv <- read_csv(
+    ruta_cor_raster,
+    show_col_types = FALSE
+  )
+
+  correlacion_raster_csv |>
+    mutate(
+      correlacion = round(
+        correlacion,
+        4
+      )
+    ) |>
+    kable(
+      caption = "Correlación entre los promedios del GeoTIFF y el CSV"
+    )
+
+} else {
+
+  cat(
+    "No se encontró la tabla de correlación entre raster y CSV."
+  )
+}
+```
+
+Las correlaciones fueron superiores a 0.98 para los cuatro índices.
+
+El EVI presentó la concordancia más alta, con una correlación aproximada de 0.997. El NDMI presentó la correlación más baja, aunque igualmente elevada, con aproximadamente 0.987.
+
+Esto demuestra que la muestra puntual utilizada en el análisis estadístico representa adecuadamente los patrones espaciales del GeoTIFF original.
+
+# Modelos espaciales de SAVI, EVI y NDMI
+
+## Mejores modelos espaciales
+
+```{r mejores-modelos-indices}
+ruta_mejores_modelos <- here(
+  "04_resultados",
+  "regresion_espacial_indices",
+  "mejores_modelos_savi_evi_ndmi.csv"
+)
+
+if (file.exists(ruta_mejores_modelos)) {
+
+  mejores_modelos <- read_csv(
+    ruta_mejores_modelos,
+    show_col_types = FALSE
+  )
+
+  mejores_modelos |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 4)
+      )
+    ) |>
+    kable(
+      caption = "Mejores modelos espaciales seleccionados"
+    )
+
+} else {
+
+  cat(
+    "Los modelos espaciales de SAVI, EVI y NDMI no fueron incluidos porque el archivo de resultados no se encuentra disponible."
+  )
+}
+```
+
+## Coeficientes de los modelos
+
+```{r coeficientes-indices}
+ruta_coeficientes <- here(
+  "04_resultados",
+  "regresion_espacial_indices",
+  "coeficientes_modelos_savi_evi_ndmi.csv"
+)
+
+if (file.exists(ruta_coeficientes)) {
+
+  coeficientes_indices <- read_csv(
+    ruta_coeficientes,
+    show_col_types = FALSE
+  )
+
+  coeficientes_indices |>
+    mutate(
+      across(
+        where(is.numeric),
+        ~ round(.x, 6)
+      )
+    ) |>
+    kable(
+      caption = "Coeficientes de los modelos espaciales"
+    )
+
+} else {
+
+  cat(
+    "No se encontraron los coeficientes de los modelos espaciales."
+  )
+}
+```
+
+## Autocorrelación espacial de los residuos
+
+```{r moran-residuos}
+ruta_diagnostico <- here(
+  "04_resultados",
+  "regresion_espacial_indices",
+  "moran_residuos_savi_evi_ndmi.csv"
+)
+
+if (file.exists(ruta_diagnostico)) {
+
+  diagnostico_indices <- read_csv(
+    ruta_diagnostico,
+    show_col_types = FALSE
+  )
+
+  diagnostico_indices |>
+    mutate(
+      moran_residuos = round(
+        moran_residuos,
+        4
+      ),
+      p_moran_residuos = ifelse(
+        p_moran_residuos < 0.001,
+        "< 0.001",
+        round(
+          p_moran_residuos,
+          4
+        )
+      )
+    ) |>
+    kable(
+      caption = "Autocorrelación espacial de los residuos"
+    )
+
+} else {
+
+  cat(
+    "No se encontraron los resultados de Moran de los residuos."
+  )
+}
+```
+
+# Interpretación general
+
+Los resultados muestran una marcada heterogeneidad espacial de la vegetación en la región Puno.
+
+Sandia y Carabaya concentraron los valores más altos de NDVI, SAVI, EVI y NDMI. Estas provincias también presentaron mayores niveles de precipitación, temperaturas más elevadas y menores altitudes promedio.
+
+Las provincias del altiplano central y sur presentaron menores valores de cobertura vegetal y humedad. El Collao registró los valores promedio más bajos de NDVI, SAVI y EVI.
+
+La precipitación presentó una relación positiva con los índices de vegetación, mientras que la altitud mostró una relación negativa.
+
+Los índices de Moran global confirmaron que los valores de vegetación no se distribuyen aleatoriamente. En su lugar, forman patrones espaciales definidos y agrupamientos territoriales significativos.
+
+Las interpolaciones mediante Kriging permitieron representar superficies continuas de vegetación y humedad. Los resultados de validación mostraron correlaciones altas entre valores observados y predichos.
+
+La comparación entre el GeoTIFF y el CSV confirmó que los puntos utilizados en el análisis representan adecuadamente la información raster original.
+
+# Conclusiones
+
+Los índices NDVI, SAVI, EVI y NDMI presentaron autocorrelación espacial positiva y estadísticamente significativa en la región Puno.
+
+Las provincias de Sandia y Carabaya presentaron las mejores condiciones de vigor vegetal y humedad. En contraste, las provincias del altiplano central y sur registraron valores menores.
+
+El NDVI presentó el mayor índice de Moran global, evidenciando una fuerte concentración espacial de valores similares.
+
+Los modelos de Kriging mostraron un desempeño predictivo adecuado. El SAVI presentó el menor RMSE entre los índices complementarios, mientras que el NDVI alcanzó una correlación de validación de 0.904.
+
+La precipitación estuvo relacionada positivamente con la vegetación, mientras que la altitud presentó una relación negativa.
+
+La integración de imágenes satelitales, información climática, topografía, autocorrelación espacial, LISA, semivariogramas y Kriging permitió caracterizar de manera integral la distribución de la vegetación en las provincias de Puno.
+
+# Archivos y reproducibilidad
+
+Los resultados utilizados en este informe fueron generados previamente mediante scripts desarrollados en RStudio.
+
+El HTML reúne las tablas, gráficos, mapas y resultados guardados dentro de la carpeta `04_resultados`, evitando repetir procesos intensivos como la lectura completa del GeoTIFF, la validación cruzada y las interpolaciones Kriging.
